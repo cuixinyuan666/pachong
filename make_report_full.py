@@ -19,6 +19,8 @@ import sqlite3
 import sys
 from datetime import datetime, timezone, timedelta
 
+from crawler_common import _now_cst_str
+
 DB_DEFAULT = "market_data.db"
 OUT_DEFAULT = "report_full.html"
 
@@ -135,7 +137,7 @@ def gen(db_path, out_path):
     vote_rows.sort(key=lambda r: r[6], reverse=True)
     vote_disp = [(r[0], r[1], r[2], r[3], r[4], r[5]) for r in vote_rows[:20]]
 
-    now = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+    now = _now_cst_str()[:16]
     css = """
     * { box-sizing: border-box; }
     body { background:#0f1115; color:#d8dee9; font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; margin:0; padding:24px; }

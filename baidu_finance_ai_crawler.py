@@ -296,12 +296,11 @@ def crawl_stock(stock, limiter, max_retries=3, timeout=15,
     data = fetch_json(api_url, headers, limiter, max_retries, timeout)
     result = data.get("Result", {}) or {}
     parsed = parse_analysis(result, stock)
-    tz = timezone(timedelta(hours=8))
     out = {
         "meta": {
             "source_page": page_url,
             "api_endpoint": api_url,
-            "fetched_at": datetime.now(tz).isoformat(timespec="seconds"),
+            "fetched_at": now_cst_iso(),
             "query_id": data.get("QueryID"),
         },
         "ai_analysis": parsed,
@@ -368,6 +367,8 @@ CREATE TABLE IF NOT EXISTS scores (
     crawl_date TEXT, status TEXT,
     PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_scores_status_update_time ON scores(status, update_time);
+
 CREATE TABLE IF NOT EXISTS support_resistance (
     trade_date TEXT, code TEXT, cycle TEXT, support_level TEXT, resistance_level TEXT,
     level_desc TEXT, rating_text TEXT, rating_level TEXT, rating_status TEXT,
@@ -375,18 +376,24 @@ CREATE TABLE IF NOT EXISTS support_resistance (
     update_time TEXT, crawl_date TEXT, status TEXT,
     PRIMARY KEY (update_time, code, cycle)
 );
+CREATE INDEX IF NOT EXISTS idx_support_resistance_status ON support_resistance(status, update_time);
+
 CREATE TABLE IF NOT EXISTS fund_flow (
     trade_date TEXT, code TEXT, super_net REAL, large_net REAL, medium_net REAL,
     little_net REAL, super_rate TEXT, large_rate TEXT, medium_rate TEXT,
     little_rate TEXT, main_net REAL, update_time TEXT, crawl_date TEXT, status TEXT,
     PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_fund_flow_status ON fund_flow(status, update_time);
+
 CREATE TABLE IF NOT EXISTS vote (
     trade_date TEXT, code TEXT, vote_up TEXT, vote_down TEXT, total_num TEXT,
     vote_up_rate TEXT, vote_down_rate TEXT, week_up TEXT, week_down TEXT, week_rate TEXT,
     update_time TEXT, crawl_date TEXT, status TEXT,
     PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_vote_status ON vote(status, update_time);
+
 -- 逐股累计抓取统计（按 code 独立建表，不受 update_time 变动影响）：
 --   crawl_count  累计被尝试抓取的次数（成功/未拿到/失败都 +1；续跑跳过不计入）
 --   last_success 最近一次尝试是否成功拿到真实分析（1=成功 0=未拿到或失败）
@@ -403,6 +410,7 @@ CREATE TABLE IF NOT EXISTS crawl_stats (
     source TEXT NOT NULL DEFAULT 'baidu',
     PRIMARY KEY(code, source)
 );
+CREATE INDEX IF NOT EXISTS idx_crawl_stats_source_status ON crawl_stats(source, last_status, last_attempt);
 """
 
 # 四表除主键列外，还需 crawl_date / status 两列（历史库可能缺，故落库前自愈补齐）。

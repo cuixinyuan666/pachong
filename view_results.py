@@ -28,11 +28,11 @@ import sqlite3
 import sys
 from datetime import datetime, timezone, timedelta
 
-from crawler_common import source_verify_links
+from crawler_common import source_verify_links, _now_cst_str
 
 
 def _now_cst() -> str:
-    return datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S")
+    return _now_cst_str()
 
 
 def load(db_path: str, limit: int | None = None):
@@ -104,13 +104,13 @@ def load(db_path: str, limit: int | None = None):
     has_em = False
     try:
         for r in cur.execute(
-                "SELECT * FROM em_comment WHERE (code, trade_date) IN ("
-                "SELECT code, MAX(trade_date) FROM em_comment GROUP BY code)"):
+                "SELECT * FROM em_comment WHERE (code, update_time) IN ("
+                "SELECT code, MAX(update_time) FROM em_comment GROUP BY code)"):
             d = dict(r)
             emc_map[d["code"]] = d
         for r in cur.execute(
-                "SELECT * FROM em_valuation WHERE (code, trade_date) IN ("
-                "SELECT code, MAX(trade_date) FROM em_valuation GROUP BY code)"):
+                "SELECT * FROM em_valuation WHERE (code, update_time) IN ("
+                "SELECT code, MAX(update_time) FROM em_valuation GROUP BY code)"):
             d = dict(r)
             emv_map[d["code"]] = d
         has_em = True
@@ -123,8 +123,8 @@ def load(db_path: str, limit: int | None = None):
     has_emp = False
     try:
         for r in cur.execute(
-                "SELECT * FROM em_diag_text WHERE (code, trade_date) IN ("
-                "SELECT code, MAX(trade_date) FROM em_diag_text GROUP BY code)"):
+                "SELECT * FROM em_diag_text WHERE (code, update_time) IN ("
+                "SELECT code, MAX(update_time) FROM em_diag_text GROUP BY code)"):
             d = dict(r)
             emt_map[d["code"]] = d
         has_emt = True
@@ -132,8 +132,8 @@ def load(db_path: str, limit: int | None = None):
         has_emt = False
     try:
         for r in cur.execute(
-                "SELECT * FROM em_diag_prob WHERE (code, trade_date) IN ("
-                "SELECT code, MAX(trade_date) FROM em_diag_prob GROUP BY code)"):
+                "SELECT * FROM em_diag_prob WHERE (code, update_time) IN ("
+                "SELECT code, MAX(update_time) FROM em_diag_prob GROUP BY code)"):
             d = dict(r)
             emp_map[d["code"]] = d
         has_emp = True
@@ -146,22 +146,22 @@ def load(db_path: str, limit: int | None = None):
     has_empop = False
     try:
         for r in cur.execute(
-                "SELECT * FROM em_participation WHERE (code, trade_date) IN ("
-                "SELECT code, MAX(trade_date) FROM em_participation GROUP BY code)"):
+                "SELECT * FROM em_participation WHERE (code, update_time) IN ("
+                "SELECT code, MAX(update_time) FROM em_participation GROUP BY code)"):
             d = dict(r)
             empart_map[d["code"]] = d
         has_empart = True
     except sqlite3.Error:
         has_empart = False
     try:
-        # 市场排名需历史以计算「较昨日变化 N 名」：取每 code 全部并按 trade_date 排序
-        rows = cur.execute("SELECT * FROM em_popularity ORDER BY code, trade_date").fetchall()
+        # 市场排名需历史以计算「较昨日变化 N 名」：取每 code 全部并按 update_time 排序
+        rows = cur.execute("SELECT * FROM em_popularity ORDER BY code, update_time").fetchall()
         bycode = {}
         for r in rows:
             d = dict(r)
             bycode.setdefault(d["code"], []).append(d)
         for code, lst in bycode.items():
-            lst.sort(key=lambda x: x["trade_date"])
+            lst.sort(key=lambda x: x["update_time"])
             latest = dict(lst[-1])
             prev = lst[-2] if len(lst) >= 2 else None
             if (prev is not None and latest.get("emp_market_rank") is not None

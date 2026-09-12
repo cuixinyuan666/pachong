@@ -29,9 +29,11 @@ import os
 DB_PATH = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "market_data.db")
 
+from crawler_common import _now_cst_str
+
 
 def _now_cst() -> str:
-    return datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S")
+    return _now_cst_str()
 
 
 def main() -> int:

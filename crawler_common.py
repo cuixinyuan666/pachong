@@ -70,7 +70,7 @@ HOLIDAYS: dict[int, set] = {
 
 def is_trading_day(d: date | None = None) -> bool:
     """判断某日是否为 A 股交易日（周一至周五，且非法定假日）。"""
-    d = d or (datetime.now(timezone(timedelta(hours=8))).date())
+    d = d or today_cst()
     if d.weekday() >= 5:  # 5=Sat, 6=Sun
         return False
     hol = HOLIDAYS.get(d.year, set())
@@ -84,6 +84,16 @@ def today_cst() -> date:
 
 def _now_cst_str() -> str:
     """返回 Asia/Shanghai 当前时间戳（YYYY-MM-DD HH:MM:SS），用于 crawl_stats.updated_at。"""
+    return now_cst_sqlite()
+
+
+def now_cst_iso() -> str:
+    """返回 Asia/Shanghai 当前时间戳（ISO 8601，秒级），用于 HTTP 抓取 metadata。"""
+    return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
+
+
+def now_cst_sqlite() -> str:
+    """返回 Asia/Shanghai 当前时间戳（YYYY-MM-DD HH:MM:SS），统一用于 SQLite 时间字段。"""
     return datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S")
 
 
@@ -514,7 +524,7 @@ def bump_crawl_stats(db_path: str, code: str, success: bool, status: str,
             "last_attempt = excluded.last_attempt, "
             "updated_at = excluded.updated_at, "
             "source = excluded.source",
-            (code, 1 if success else 0, status, today_cst().isoformat(), _now_cst_str(), source),
+            (code, 1 if success else 0, status, today_cst().isoformat(), now_cst_sqlite(), source),
         )
         if owned:
             conn.commit()

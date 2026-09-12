@@ -95,9 +95,12 @@ CREATE TABLE IF NOT EXISTS em_comment (
     emc_bigdeal_out   REAL,
     emc_buy_superdeal_ratio REAL,
     emc_buy_bigdeal_ratio   REAL,
+    update_time       TEXT NOT NULL,
     crawl_date        TEXT,
-    PRIMARY KEY (trade_date, code)
+    status            TEXT NOT NULL DEFAULT 'ok',
+    PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_em_comment_status ON em_comment(status, update_time);
 
 CREATE TABLE IF NOT EXISTS em_valuation (
     code              TEXT NOT NULL,
@@ -113,9 +116,12 @@ CREATE TABLE IF NOT EXISTS em_valuation (
     emv_total_market_cap  REAL,
     emv_float_market_cap REAL,
     emv_board         TEXT,
+    update_time       TEXT NOT NULL,
     crawl_date        TEXT,
-    PRIMARY KEY (trade_date, code)
+    status            TEXT NOT NULL DEFAULT 'ok',
+    PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_em_valuation_status ON em_valuation(status, update_time);
 
 CREATE TABLE IF NOT EXISTS em_diag_text (
     code              TEXT NOT NULL,
@@ -123,9 +129,12 @@ CREATE TABLE IF NOT EXISTS em_diag_text (
     trade_date        TEXT NOT NULL,
     emt_comment_txt   TEXT,
     emt_words_explain TEXT,
+    update_time       TEXT NOT NULL,
     crawl_date        TEXT,
-    PRIMARY KEY (trade_date, code)
+    status            TEXT NOT NULL DEFAULT 'ok',
+    PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_em_diag_text_status ON em_diag_text(status, update_time);
 
 CREATE TABLE IF NOT EXISTS em_diag_prob (
     code              TEXT NOT NULL,
@@ -138,9 +147,12 @@ CREATE TABLE IF NOT EXISTS em_diag_prob (
     emt_all_count_1   INTEGER,
     emt_all_count_5   INTEGER,
     emt_rank_ratio    REAL,
+    update_time       TEXT NOT NULL,
     crawl_date        TEXT,
-    PRIMARY KEY (trade_date, code)
+    status            TEXT NOT NULL DEFAULT 'ok',
+    PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_em_diag_prob_status ON em_diag_prob(status, update_time);
 
 CREATE TABLE IF NOT EXISTS em_participation (
     code              TEXT NOT NULL,
@@ -150,9 +162,12 @@ CREATE TABLE IF NOT EXISTS em_participation (
     emp_wish_5d       REAL,
     emp_wish_change   REAL,
     emp_wish_5d_change REAL,
+    update_time       TEXT NOT NULL,
     crawl_date        TEXT,
-    PRIMARY KEY (trade_date, code)
+    status            TEXT NOT NULL DEFAULT 'ok',
+    PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_em_participation_status ON em_participation(status, update_time);
 
 CREATE TABLE IF NOT EXISTS em_popularity (
     code              TEXT NOT NULL,
@@ -166,9 +181,12 @@ CREATE TABLE IF NOT EXISTS em_popularity (
     emp_focus_rank    INTEGER,
     emp_focus_total   INTEGER,
     emp_focus_index   REAL,
+    update_time       TEXT NOT NULL,
     crawl_date        TEXT,
-    PRIMARY KEY (trade_date, code)
+    status            TEXT NOT NULL DEFAULT 'ok',
+    PRIMARY KEY (update_time, code)
 );
+CREATE INDEX IF NOT EXISTS idx_em_popularity_status ON em_popularity(status, update_time);
 """
 
 
@@ -426,6 +444,19 @@ def fetch_popularity(code: str, limiter: RateLimiter, timeout: int,
 # --------------------------------------------------------------------------- #
 # 落库
 # --------------------------------------------------------------------------- #
+_EM_EXTRA_COLS = ("update_time", "status")
+
+
+def _ensure_em_extra_columns(conn) -> None:
+    """幂等地为东财六表补齐 update_time / status 列（仅当缺失时 ALTER）。"""
+    for tbl in ("em_comment", "em_valuation", "em_diag_text",
+                "em_diag_prob", "em_participation", "em_popularity"):
+        existing = {r[1] for r in conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
+        for col in _EM_EXTRA_COLS:
+            if col not in existing:
+                conn.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} TEXT")
+
+
 def save_em(db_path: str, trade_date: str, crawled_emc: list,
             crawled_emv: dict, crawled_diag: list | None = None,
             crawled_prob: list | None = None, crawled_part: list | None = None,
@@ -439,10 +470,11 @@ def save_em(db_path: str, trade_date: str, crawled_emc: list,
     try:
         c = conn.cursor()
         c.executescript(SCHEMA)
+        _ensure_em_extra_columns(conn)
         crawl_date = today_cst().isoformat()
         for row in crawled_emc:
             c.execute(
-                "INSERT OR REPLACE INTO em_comment VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO em_comment VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     row["code"], row["name"], row["trade_date"],
                     row.get("emc_total_score"), row.get("emc_rank"),
@@ -453,61 +485,60 @@ def save_em(db_path: str, trade_date: str, crawled_emc: list,
                     row.get("emc_superdeal_in"), row.get("emc_superdeal_out"),
                     row.get("emc_bigdeal_in"), row.get("emc_bigdeal_out"),
                     row.get("emc_buy_superdeal_ratio"), row.get("emc_buy_bigdeal_ratio"),
-                    crawl_date,
+                    row["trade_date"], crawl_date, "ok",
                 ),
             )
         for code, v in crawled_emv.items():
             c.execute(
-                "INSERT OR REPLACE INTO em_valuation VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO em_valuation VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     code, v.get("name"), v.get("trade_date"),
                     v.get("emv_pe_ttm"), v.get("emv_pe_lar"), v.get("emv_pb_mrq"),
                     v.get("emv_pcf_ocf_lar"), v.get("emv_pcf_ocf_ttm"),
                     v.get("emv_ps_ttm"), v.get("emv_peg"),
                     v.get("emv_total_market_cap"), v.get("emv_float_market_cap"),
-                    v.get("emv_board"), crawl_date,
+                    v.get("emv_board"), v.get("trade_date"), crawl_date, "ok",
                 ),
             )
         for d in (crawled_diag or []):
             c.execute(
-                "INSERT OR REPLACE INTO em_diag_text VALUES (?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO em_diag_text VALUES (?,?,?,?,?,?,?,?)",
                 (
                     d["code"], d.get("name"), d.get("trade_date"),
                     d.get("emt_comment_txt"), d.get("emt_words_explain"),
-                    crawl_date,
+                    d.get("trade_date"), crawl_date, "ok",
                 ),
             )
         for d in (crawled_prob or []):
             c.execute(
-                "INSERT OR REPLACE INTO em_diag_prob VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO em_diag_prob VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     d["code"], d.get("name"), d.get("trade_date"),
                     d.get("emt_rise_1_prob"), d.get("emt_rise_5_prob"),
                     d.get("emt_avg_1_inc"), d.get("emt_avg_5_inc"),
                     d.get("emt_all_count_1"), d.get("emt_all_count_5"),
-                    d.get("emt_rank_ratio"), crawl_date,
+                    d.get("emt_rank_ratio"), d.get("trade_date"), crawl_date, "ok",
                 ),
             )
         for d in (crawled_part or []):
             c.execute(
-                "INSERT OR REPLACE INTO em_participation VALUES (?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO em_participation VALUES (?,?,?,?,?,?,?,?,?)",
                 (
                     d["code"], d.get("name"), d.get("trade_date"),
                     d.get("emp_wish"), d.get("emp_wish_5d"),
                     d.get("emp_wish_change"), d.get("emp_wish_5d_change"),
-                    crawl_date,
+                    d.get("trade_date"), crawl_date, "ok",
                 ),
             )
         for d in (crawled_pop or []):
             c.execute(
-                "INSERT OR REPLACE INTO em_popularity VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO em_popularity VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     d["code"], d.get("name"), d.get("trade_date"),
-                    d.get("emp_market_rank"), d.get("emp_market_num"),
-                    d.get("emp_industry_rank"), d.get("emp_change_rate"),
-                    d.get("emp_market_stock_num"),
+                    d.get("emp_market_rank"), d.get("emp_market_num"), d.get("emp_industry_rank"),
+                    d.get("emp_change_rate"), d.get("emp_market_stock_num"),
                     d.get("emp_focus_rank"), d.get("emp_focus_total"),
-                    d.get("emp_focus_index"), crawl_date,
+                    d.get("emp_focus_index"), d.get("trade_date"), crawl_date, "ok",
                 ),
             )
         conn.commit()

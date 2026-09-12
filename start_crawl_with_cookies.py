@@ -22,6 +22,7 @@ from crawler_common import (
     is_trading_day, today_cst, resolve_trade_date,
     bump_crawl_stats, skip_recent_ok, ensure_crawl_stats_source,
     format_unconfirmed_empty_msg,
+    now_cst_sqlite,
 )
 from baidu_finance_ai_crawler import (
     SCHEMA, _ensure_extra_columns, save_snapshot, parse_analysis,
@@ -73,7 +74,7 @@ def crawl_stock_enhanced(stock, limiter, trade_date, db_path):
     out = {
         "meta": {
             "query_id": data.get("QueryID"),
-            "fetched_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "fetched_at": now_cst_sqlite(),
         },
         "ai_analysis": parsed,
         "support_resistance": {},

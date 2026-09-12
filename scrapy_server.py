@@ -39,6 +39,8 @@ import time
 from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from crawler_common import _now_cst_str
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("baidu_finance_server")
 
@@ -92,7 +94,7 @@ def _ensure_bundled_files() -> None:
 
 
 def _now_cst() -> str:
-    return datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M:%S")
+    return _now_cst_str()
 
 
 # --------------------------------------------------------------------------- #
