@@ -474,7 +474,7 @@ def save_em(db_path: str, trade_date: str, crawled_emc: list,
         crawl_date = today_cst().isoformat()
         for row in crawled_emc:
             c.execute(
-                "INSERT OR REPLACE INTO em_comment VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO em_comment VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     row["code"], row["name"], row["trade_date"],
                     row.get("emc_total_score"), row.get("emc_rank"),
@@ -522,7 +522,7 @@ def save_em(db_path: str, trade_date: str, crawled_emc: list,
             )
         for d in (crawled_part or []):
             c.execute(
-                "INSERT OR REPLACE INTO em_participation VALUES (?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO em_participation VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (
                     d["code"], d.get("name"), d.get("trade_date"),
                     d.get("emp_wish"), d.get("emp_wish_5d"),

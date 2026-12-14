@@ -54,7 +54,7 @@ except ImportError:  # pragma: no cover
 
 # 公共层：与东方财富爬虫共享的交易日历 / 限流 / HTTP / 代码清单 / 续跑逻辑
 from crawler_common import (
-    HOLIDAYS, is_trading_day, today_cst, _now_cst_str, resolve_trade_date,
+    HOLIDAYS, is_trading_day, today_cst, _now_cst_str, now_cst_iso, resolve_trade_date,
     RateLimiter, ForbiddenError, fetch_json, get_a_share_codes,
     bump_crawl_stats, skip_recent_ok, ensure_crawl_stats_source,
     format_unconfirmed_empty_msg,
